@@ -86,6 +86,7 @@
     }
     .transport-action:hover, .preset-select:hover { border-color: #59614f; background: #272b27; }
     .preset-wrap { display: flex; align-items: center; gap: 9px; }
+    .tap-button { min-width: 62px; padding: 0 8px; }
     .sequencer { padding: 21px 24px 20px; }
     .mix-strip { display: flex; align-items: center; gap: 11px; min-height: 36px; margin-bottom: 18px; }
     .mix-label { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .14em; }
@@ -93,6 +94,9 @@
     .mix-strip input[type="range"] { width: 110px; }
     .mix-divider { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
     .mix-note { color: #747a75; font-size: 10px; }
+    .mix-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+    .mix-strip .mix-note { margin-left: 2px; }
+    .mix-status { min-height: 15px; margin-top: 11px; color: var(--green); font-size: 10px; }
     .grid-head, .track-row { display: grid; grid-template-columns: 208px repeat(16, minmax(0, 1fr)); gap: 7px; align-items: center; }
     .grid-head { margin: 0 0 13px; }
     .step-number { color: #747a75; font-size: 9px; font-variant-numeric: tabular-nums; text-align: center; }
@@ -157,6 +161,9 @@
       .control { min-width: 137px; gap: 8px; }
       .control-label { font-size: 9px; }
       .bpm-readout { font-size: 18px; }
+      #tempo-control { gap: 5px; }
+      #tempo { width: 38px; min-width: 38px; flex: 0 1 38px; }
+      .tap-button { min-width: 38px; padding: 0 3px; }
       .preset-wrap { width: 100%; justify-content: flex-end; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -188,10 +195,11 @@
           <svg id="play-icon" width="13" height="13" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3 1.8a.7.7 0 0 1 1.06-.6l8.1 5.1a.83.83 0 0 1 0 1.4l-8.1 5.1A.7.7 0 0 1 3 12.2V1.8Z"/></svg>
           <span id="play-label">Start groove</span>
         </button>
-        <div class="control">
+        <div class="control" id="tempo-control">
           <span class="control-label">Tempo</span>
           <span class="bpm-readout"><span id="bpm-value">112</span><small>BPM</small></span>
           <input id="tempo" type="range" min="60" max="180" value="112" aria-label="Tempo, beats per minute">
+          <button class="transport-action tap-button" id="tap-tempo" type="button" aria-label="Tap to set tempo">Tap</button>
         </div>
         <div class="divider" aria-hidden="true"></div>
         <div class="control swing-control">
@@ -220,12 +228,17 @@
             <input id="master-volume" type="range" min="0" max="100" value="80" aria-label="Master volume">
             <span class="mix-value" id="master-value">80%</span>
             <span class="mix-divider" aria-hidden="true"></span>
-            <span class="mix-note">Click a step to shape your pattern · M mute · S solo</span>
+            <div class="mix-actions">
+              <button class="transport-action" id="generate-button" type="button">Surprise me</button>
+              <button class="transport-action" id="save-button" type="button">Save groove</button>
+            </div>
+            <span class="mix-note">M mute · S solo</span>
           </div>
           <div class="grid-head" id="grid-head" aria-hidden="true"></div>
           <div id="tracks"></div>
+          <div class="mix-status" id="mix-status" role="status" aria-live="polite"></div>
           <div class="sequencer-footer">
-            <span class="hint">Tip: press <kbd>Space</kbd> to play / pause</span>
+            <span class="hint">Tip: <kbd>Space</kbd> play / pause · <kbd>T</kbd> tap tempo</span>
             <span class="step-count"><b>16</b> steps · 1 bar</span>
           </div>
         </div>
@@ -279,6 +292,7 @@
       let nextStepTime = 0;
       let schedulerTimer;
       let generation = 0;
+      let tapTimes = [];
 
       gridHead.append(document.createElement("span"));
       for (let step = 0; step < 16; step++) {
@@ -354,6 +368,116 @@
         document.querySelectorAll(".step").forEach((button) => {
           updateStep(button, state[Number(button.dataset.track)][Number(button.dataset.step)]);
         });
+      }
+
+      function showStatus(message, isError = false) {
+        const status = document.querySelector("#mix-status");
+        status.textContent = message;
+        status.style.color = isError ? "#ed8177" : "";
+      }
+
+      function selectCustomPattern() {
+        document.querySelector("#preset").value = "custom";
+      }
+
+      function refreshPattern() {
+        document.querySelectorAll(".step").forEach((button) => {
+          updateStep(button, state[Number(button.dataset.track)][Number(button.dataset.step)]);
+        });
+        selectCustomPattern();
+      }
+
+      function generateGroove() {
+        const probability = [0.2, 0.1, 0.62, 0.09, 0.08];
+        state.forEach((row, trackIndex) => {
+          row.forEach((_, step) => {
+            const density = trackIndex === 2 && step % 2 === 0 ? 0.82 : probability[trackIndex];
+            row[step] = Math.random() < density;
+          });
+        });
+        state[0][0] = true;
+        state[1][4] = true;
+        state[1][12] = true;
+        refreshPattern();
+        showStatus("Fresh groove generated. Make it yours.");
+      }
+
+      function saveGroove() {
+        const saved = {
+          version: 1,
+          pattern: state.map((row) => [...row]),
+          tempo: Number(tempo.value),
+          swing: Number(swing.value),
+          volume: Number(masterVolume.value),
+          trackMix: trackMix.map((track) => ({ muted: track.muted, solo: track.solo }))
+        };
+        try {
+          localStorage.setItem("lowkey-saved-groove", JSON.stringify(saved));
+          showStatus("Groove saved on this device.");
+        } catch {
+          showStatus("Could not save here. Check your browser storage settings.", true);
+        }
+      }
+
+      function restoreGroove() {
+        let saved;
+        try {
+          const serialized = localStorage.getItem("lowkey-saved-groove");
+          if (!serialized) return false;
+          saved = JSON.parse(serialized);
+        } catch {
+          showStatus("Could not read the saved groove from browser storage.", true);
+          return false;
+        }
+
+        const validPattern = Array.isArray(saved?.pattern)
+          && saved.pattern.length === tracks.length
+          && saved.pattern.every((row) => Array.isArray(row) && row.length === 16 && row.every((step) => typeof step === "boolean"));
+        const validMix = Array.isArray(saved?.trackMix)
+          && saved.trackMix.length === tracks.length
+          && saved.trackMix.every((track) => typeof track?.muted === "boolean" && typeof track?.solo === "boolean");
+        if (saved?.version !== 1 || !validPattern || !validMix
+          || !Number.isInteger(saved.tempo) || saved.tempo < 60 || saved.tempo > 180
+          || !Number.isInteger(saved.swing) || saved.swing < 0 || saved.swing > 60
+          || !Number.isInteger(saved.volume) || saved.volume < 0 || saved.volume > 100) {
+          showStatus("Saved groove data is invalid and was not loaded.", true);
+          return false;
+        }
+
+        saved.pattern.forEach((row, trackIndex) => { state[trackIndex] = row; });
+        saved.trackMix.forEach((mix, trackIndex) => Object.assign(trackMix[trackIndex], mix));
+        tempo.value = String(saved.tempo);
+        swing.value = String(saved.swing);
+        masterVolume.value = String(saved.volume);
+        document.querySelector("#bpm-value").textContent = tempo.value;
+        document.querySelector("#swing-value").textContent = `${swing.value}%`;
+        setRangeFill(tempo);
+        setRangeFill(swing);
+        setMasterVolume();
+        refreshPattern();
+        refreshTrackMix();
+        showStatus("Your saved groove is ready.");
+        return true;
+      }
+
+      function tapTempo() {
+        const now = performance.now();
+        tapTimes = [...tapTimes.filter((time) => now - time < 2000), now].slice(-5);
+        if (tapTimes.length < 2) {
+          showStatus("Tap again to set the tempo.");
+          return;
+        }
+        const intervals = tapTimes.slice(1).map((time, index) => time - tapTimes[index]);
+        const average = intervals.reduce((sum, interval) => sum + interval, 0) / intervals.length;
+        const bpm = Math.round(60000 / average);
+        if (bpm < 60 || bpm > 180) {
+          showStatus("Keep tapping between 60 and 180 BPM.", true);
+          return;
+        }
+        tempo.value = String(bpm);
+        document.querySelector("#bpm-value").textContent = tempo.value;
+        setRangeFill(tempo);
+        showStatus(`Tempo set to ${bpm} BPM.`);
       }
 
       function setRangeFill(input) {
@@ -486,12 +610,20 @@
         setRangeFill(swing);
       });
       masterVolume.addEventListener("input", setMasterVolume);
+      document.querySelector("#tap-tempo").addEventListener("click", tapTempo);
+      document.querySelector("#generate-button").addEventListener("click", generateGroove);
+      document.querySelector("#save-button").addEventListener("click", saveGroove);
       document.querySelector("#preset").addEventListener("change", (event) => loadPattern(event.target.value));
       document.querySelector("#clear-button").addEventListener("click", () => {
         loadPattern("empty");
         document.querySelector("#preset").value = "empty";
       });
       document.addEventListener("keydown", (event) => {
+        if (event.code === "KeyT" && !event.repeat && !["BUTTON", "SELECT", "INPUT"].includes(document.activeElement.tagName)) {
+          event.preventDefault();
+          tapTempo();
+          return;
+        }
         if (event.code === "Space" && !event.repeat && !["BUTTON", "SELECT", "INPUT"].includes(document.activeElement.tagName)) {
           event.preventDefault();
           isPlaying ? stop() : start();
@@ -501,7 +633,7 @@
       setRangeFill(tempo);
       setRangeFill(swing);
       setMasterVolume();
-      loadPattern("starter");
+      if (!restoreGroove()) loadPattern("starter");
       refreshTrackMix();
     })();
   </script>
