@@ -4,7 +4,7 @@ A browser-based step sequencer drum machine, also packaged as an offline-capable
 
 ## Run and build the web app
 
-Requires Node.js 22 or newer.
+Requires Node.js 24 or newer.
 
 ```sh
 npm ci
