@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Lowkey Drum Machine</string>
+    <string name="title_activity_main">Lowkey Drum Machine</string>
+    <string name="package_name">com.djunstoppable.lowkeydrummachine</string>
+    <string name="custom_url_scheme">com.djunstoppable.lowkeydrummachine</string>
+</resources>
